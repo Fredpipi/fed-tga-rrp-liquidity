@@ -1,18 +1,18 @@
 {
-  "updated_at": "2026-12-04T11:24:21.548046+00:00",
+  "updated_at": "2026-12-05T04:01:54.757446+00:00",
   "indicator": "Fed total assets - TGA - ON RRP",
   "unit": "USD millions",
   "latest": {
-    "date": "2026-12-03",
-    "net_liquidity_usd_mn": "5793107.060",
+    "date": "2026-12-04",
+    "net_liquidity_usd_mn": "5849646.496",
     "fed_total_assets_usd_mn": "6737773.000",
     "fed_total_assets_date": "2026-12-02",
-    "tga_usd_mn": "944665.000",
-    "tga_date": "2026-12-02",
-    "rrp_usd_mn": "0.940",
-    "rrp_date": "2026-12-03"
+    "tga_usd_mn": "888126.000",
+    "tga_date": "2026-12-03",
+    "rrp_usd_mn": "0.504",
+    "rrp_date": "2026-12-04"
   },
-  "change_from_previous_observation_usd_mn": -0.064,
+  "change_from_previous_observation_usd_mn": 0.436,
   "sources": {
     "fed_total_assets": {
       "series": "WALCL",
