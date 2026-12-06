@@ -1,6 +1,6 @@
 # Liquidity Indicator
 
-Updated at: 2026-12-05T04:01:54.757446+00:00
+Updated at: 2026-12-06T03:39:55.822307+00:00
 
 Net liquidity: 5,849,646 USD mn (5.850 USD tn)
 Change from previous observation: 0 USD mn
