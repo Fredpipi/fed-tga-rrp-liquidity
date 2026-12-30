@@ -22,6 +22,7 @@ import urllib.parse
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
+from string import Template
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,8 @@ SOURCES = {
     },
     "rrp": {
         "series": "RRPONTSYD",
+        "source_unit": "USD billions",
+        "multiplier_to_usd_mn": 1000,
         "bookmark": "https://www.newyorkfed.org/markets/desk-operations/reverse-repo",
         "machine_url": FRED_CSV.format(series_id="RRPONTSYD"),
     },
@@ -72,7 +75,7 @@ def get_text(url: str) -> str:
     for attempt in range(max_attempts):
         try:
             result = subprocess.run(
-                ["curl", "-g", "-L", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "25", url],
+                ["curl", "--fail", "-g", "-L", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "25", url],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -89,13 +92,15 @@ def get_text(url: str) -> str:
 def fetch_fred(series_id: str, start_date: str = "2022-01-01") -> list[Point]:
     url = FRED_CSV.format(series_id=series_id) + "&" + urllib.parse.urlencode({"cosd": start_date})
     text = get_text(url)
+    # Only RRPONTSYD reports USD billions. WALCL is in millions and indices are in points.
+    multiplier = SOURCES["rrp"]["multiplier_to_usd_mn"] if series_id == "RRPONTSYD" else 1
     rows = csv.DictReader(text.splitlines())
     out: list[Point] = []
     for row in rows:
         raw = row.get(series_id, "")
         if not raw or raw == ".":
             continue
-        out.append(Point(datetime.strptime(row["observation_date"], "%Y-%m-%d").date(), float(raw)))
+        out.append(Point(datetime.strptime(row["observation_date"], "%Y-%m-%d").date(), round(float(raw) * multiplier, 6)))
     return out
 
 
@@ -222,10 +227,9 @@ def write_report(snapshot: dict[str, object]) -> None:
     assert isinstance(latest, dict)
     net = float(latest["net_liquidity_usd_mn"])
     change = float(snapshot["change_from_previous_observation_usd_mn"])
-    chart_lines = [
-        "- reports/liquidity_chart.svg",
-        "- reports/liquidity_chart.svg.png",
-    ]
+    chart_lines = ["- reports/liquidity_chart.svg"]
+    if (REPORT_DIR / "liquidity_chart.svg.png").exists():
+        chart_lines.append("- reports/liquidity_chart.svg.png")
     if (REPORT_DIR / "liquidity_vs_markets_chart.svg").exists():
         chart_lines.extend(
             [
@@ -243,6 +247,8 @@ def write_report(snapshot: dict[str, object]) -> None:
         f"Change from previous observation: {change:,.0f} USD mn",
         "",
         "Formula: Fed total assets - TGA - ON RRP",
+        "FRED RRPONTSYD is converted from USD billions to millions before subtraction.",
+        "Rows follow observation dates and carry forward the last available component value.",
         "",
         "| Component | Value, USD mn | Data date |",
         "| --- | ---: | --- |",
@@ -262,129 +268,33 @@ def write_report(snapshot: dict[str, object]) -> None:
     (REPORT_DIR / "liquidity_latest.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_pages_index(snapshot: dict[str, object]) -> None:
-    latest = snapshot["latest"]
-    assert isinstance(latest, dict)
-    net = float(latest["net_liquidity_usd_mn"])
-    updated = str(snapshot["updated_at"]).replace("+00:00", "Z")
-    html_text = f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fed/TGA/RRP Liquidity</title>
-  <style>
-    :root {{
-      color-scheme: light;
-      --bg: #f7f3ea;
-      --ink: #1f2933;
-      --muted: #6b7280;
-      --line: #d8d2c4;
-      --green: #167c6b;
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      font-family: Arial, Helvetica, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-    }}
-    main {{
-      width: min(1180px, calc(100vw - 32px));
-      margin: 28px auto 48px;
-    }}
-    header {{
-      display: flex;
-      gap: 18px;
-      align-items: flex-end;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 18px;
-      margin-bottom: 22px;
-    }}
-    h1 {{
-      margin: 0 0 8px;
-      font-size: clamp(26px, 4vw, 42px);
-      line-height: 1.05;
-      letter-spacing: 0;
-    }}
-    .meta {{
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.5;
-    }}
-    .metric {{
-      text-align: right;
-      min-width: 230px;
-    }}
-    .metric strong {{
-      display: block;
-      color: var(--green);
-      font-size: clamp(28px, 5vw, 46px);
-      line-height: 1;
-    }}
-    .metric span {{
-      color: var(--muted);
-      font-size: 14px;
-    }}
-    img {{
-      display: block;
-      width: 100%;
-      height: auto;
-      border: 1px solid var(--line);
-      background: var(--bg);
-    }}
-    table {{
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 22px;
-      font-size: 15px;
-    }}
-    th, td {{
-      border-bottom: 1px solid var(--line);
-      padding: 12px 8px;
-      text-align: left;
-    }}
-    td:nth-child(2), th:nth-child(2) {{ text-align: right; }}
-    a {{ color: var(--green); }}
-    @media (max-width: 720px) {{
-      header {{ display: block; }}
-      .metric {{ text-align: left; margin-top: 18px; }}
-    }}
-  </style>
-</head>
-<body>
-  <main>
-    <header>
-      <div>
-        <h1>Fed/TGA/RRP Liquidity</h1>
-        <p class="meta">Net liquidity = Fed total assets - TGA - ON RRP<br>Updated: {html.escape(updated)}</p>
-      </div>
-      <div class="metric">
-        <strong>{net / 1_000_000:.3f}T</strong>
-        <span>USD net liquidity</span>
-      </div>
-    </header>
+def write_pages_index(snapshot: dict[str, object], rows: list[dict[str, str]]) -> None:
+    """Render the latest readings even without JavaScript. Bundle the same history for both plots."""
+    latest = rows[-1]
+    keys = ("net_liquidity", "fed_total_assets", "tga", "rrp")
+    history = [
+        [row["date"], *(float(row[key + "_usd_mn"]) for key in keys)]
+        for row in rows
+    ]
+    net = history[-1][1]
 
-    <img src="reports/liquidity_chart.svg" alt="Fed TGA RRP liquidity chart">
+    def delta(n: int) -> str:
+        if len(rows) <= n:
+            return "—"
+        change = (net - history[-1 - n][1]) / 1000
+        color = "up" if change > 0 else "down" if change < 0 else ""
+        return f'<span class="{color}">{change:+,.3f}B</span>' if change else "0.000B"
 
-    <table>
-      <thead>
-        <tr><th>Component</th><th>Value, USD mn</th><th>Data date</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>Fed total assets</td><td>{float(latest['fed_total_assets_usd_mn']):,.0f}</td><td>{html.escape(latest['fed_total_assets_date'])}</td></tr>
-        <tr><td>TGA</td><td>{float(latest['tga_usd_mn']):,.0f}</td><td>{html.escape(latest['tga_date'])}</td></tr>
-        <tr><td>ON RRP</td><td>{float(latest['rrp_usd_mn']):,.0f}</td><td>{html.escape(latest['rrp_date'])}</td></tr>
-      </tbody>
-    </table>
-
-    <p class="meta">Data files: <a href="data/liquidity_latest.json">latest JSON</a> · <a href="data/liquidity_history.csv">history CSV</a></p>
-  </main>
-</body>
-</html>
-"""
-    (ROOT / "index.html").write_text(html_text, encoding="utf-8")
+    template = Template((ROOT / "scripts" / "dashboard.html").read_text(encoding="utf-8"))
+    page = template.substitute(
+        updated=datetime.fromisoformat(str(snapshot["updated_at"])).strftime("%Y-%m-%d %H:%M UTC"),
+        date=latest["date"], net=f"{net / 1_000_000:.6f}",
+        prev=delta(1), week=delta(5), month=delta(20),
+        history=json.dumps(history, separators=(",", ":"), allow_nan=False),
+        **{key: f'{float(latest[key + "_usd_mn"]):,.0f}' for key in keys},
+        **{key + "_date": latest[key + "_date"] for key in keys[1:]},
+    )
+    (ROOT / "index.html").write_text(page, encoding="utf-8")
 
 
 def scale(value: float, low: float, high: float, size: float, reverse: bool = False) -> float:
@@ -478,12 +388,12 @@ def write_chart(rows: list[dict[str, str]], snapshot: dict[str, object]) -> None
 
     net_high, net_low = axis_labels(chart_rows, "net_liquidity_usd_mn")
     component_keys = ("fed_total_assets_usd_mn", "tga_usd_mn", "rrp_usd_mn")
-    comp_bases = {
-        key: next(float(row[key]) for row in chart_rows if float(row[key]) != 0)
-        for key in component_keys
-    }
+    def contribution(row: dict[str, str], key: str) -> float:
+        sign = 1 if key == "fed_total_assets_usd_mn" else -1
+        return sign * (float(row[key]) - float(chart_rows[0][key])) / 1000
+
     comp_values = [
-        float(row[key]) / comp_bases[key] * 100
+        contribution(row, key)
         for row in chart_rows
         for key in component_keys
     ]
@@ -495,8 +405,7 @@ def write_chart(rows: list[dict[str, str]], snapshot: dict[str, object]) -> None
         end_date = parse_iso_date(chart_rows[-1]["date"])
         for row in chart_rows:
             x = x_for_date(parse_iso_date(row["date"]), start_date, end_date, x1, plot_w)
-            indexed = float(row[key]) / comp_bases[key] * 100
-            y = y1 + scale(indexed, comp_low, comp_high, plot2_h, reverse=True)
+            y = y1 + scale(contribution(row, key), comp_low, comp_high, plot2_h, reverse=True)
             points.append(f"{x:.1f},{y:.1f}")
         return " ".join(points)
 
@@ -511,12 +420,19 @@ def write_chart(rows: list[dict[str, str]], snapshot: dict[str, object]) -> None
     for frac in (0, 0.25, 0.5, 0.75, 1):
         y = y0 + frac * plot_h
         grid_lines.append(f'<line x1="{x0}" y1="{y:.1f}" x2="{x0 + plot_w}" y2="{y:.1f}" stroke="{grid}" stroke-width="1"/>')
-    for frac in (0, 0.5, 1):
+    for frac in (0, 1):
         y = y1 + frac * plot2_h
         grid_lines.append(f'<line x1="{x1}" y1="{y:.1f}" x2="{x1 + plot_w}" y2="{y:.1f}" stroke="{grid}" stroke-width="1"/>')
 
     tick_marks = []
-    ticks = date_ticks(start_date, end_date)
+    zero_y = y1 + scale(0, comp_low, comp_high, plot2_h, reverse=True)
+    grid_lines.append(f'<line x1="{x1}" y1="{zero_y:.1f}" x2="{x1 + plot2_w}" y2="{zero_y:.1f}" stroke="{muted}" stroke-dasharray="4 4"/>')
+    ticks = [start_date]
+    for tick in date_ticks(start_date, end_date):
+        if (x_for_date(tick, start_date, end_date, 0, plot_w) - x_for_date(ticks[-1], start_date, end_date, 0, plot_w) >= 75
+                and x_for_date(tick, start_date, end_date, 0, plot_w) <= plot_w - 75):
+            ticks.append(tick)
+    ticks.append(end_date)
     for tick in ticks:
         x_top = x_for_date(tick, start_date, end_date, x0, plot_w)
         x_bottom = x_for_date(tick, start_date, end_date, x1, plot_w)
@@ -533,20 +449,20 @@ def write_chart(rows: list[dict[str, str]], snapshot: dict[str, object]) -> None
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
   <rect width="100%" height="100%" fill="{bg}"/>
   <text x="60" y="58" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="{ink}">Fed / TGA / ON RRP Liquidity</text>
-  <text x="60" y="91" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="{muted}">Net liquidity in USD trillions; components indexed to compare trends.</text>
-  <text x="60" y="121" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="{green}" font-weight="700">Latest: {net:.3f}T</text>
-  <text x="210" y="121" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="{muted}">date range: {html.escape(start)} to {html.escape(end)} | updated: {html.escape(updated)}</text>
+  <text x="60" y="91" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="{muted}">Net liquidity in USD trillions  /  Contributions in USD billions</text>
+  <text x="60" y="116" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="{green}" font-weight="700">Latest: {net:.3f}T</text>
+  <text x="210" y="116" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="{muted}">date range: {html.escape(start)} to {html.escape(end)} | updated: {html.escape(updated)}</text>
 
   {''.join(grid_lines)}
   {''.join(tick_marks)}
   <rect x="{x0}" y="{y0}" width="{plot_w}" height="{plot_h}" fill="none" stroke="#b8b0a0" stroke-width="1"/>
   <text x="30" y="{y0 + 6}" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="{muted}">{net_high}</text>
   <text x="30" y="{y0 + plot_h}" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="{muted}">{net_low}</text>
-  <text x="{x0}" y="{y0 - 18}" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="{ink}">Net liquidity</text>
+  <text x="{x0}" y="{y0 - 6}" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="{ink}">Net liquidity</text>
   <polyline fill="none" stroke="{green}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" points="{polyline(chart_rows, 'net_liquidity_usd_mn', x0, y0, plot_w, plot_h)}"/>
 
   <rect x="{x1}" y="{y1}" width="{plot_w}" height="{plot2_h}" fill="none" stroke="#b8b0a0" stroke-width="1"/>
-  <text x="{x1}" y="{y1 - 20}" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="{ink}">Components trend (start = 100)</text>
+  <text x="{x1}" y="{y1 - 20}" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="{ink}">Contributions to net change (USD bn)</text>
   <polyline fill="none" stroke="{blue}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="{comp_poly('fed_total_assets_usd_mn')}"/>
   <polyline fill="none" stroke="{amber}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="{comp_poly('tga_usd_mn')}"/>
   <polyline fill="none" stroke="{red}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="{comp_poly('rrp_usd_mn')}"/>
@@ -556,7 +472,7 @@ def write_chart(rows: list[dict[str, str]], snapshot: dict[str, object]) -> None
   <circle cx="985" cy="466" r="6" fill="{amber}"/><text x="1000" y="471" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="{ink}">TGA</text>
   <circle cx="1055" cy="466" r="6" fill="{red}"/><text x="1070" y="471" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="{ink}">ON RRP</text>
 
-  <text x="60" y="714" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="{muted}">Lower chart indexes each component to 100 on {html.escape(start)}. Latest component dates: Fed {html.escape(latest['fed_total_assets_date'])}, TGA {html.escape(latest['tga_date'])}, RRP {html.escape(latest['rrp_date'])}.</text>
+  <text x="60" y="714" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="{muted}">Contributions since {html.escape(start)} use +Fed, −TGA and −ON RRP. Data dates: Fed {html.escape(latest['fed_total_assets_date'])}, TGA {html.escape(latest['tga_date'])}, RRP {html.escape(latest['rrp_date'])}.</text>
   <text x="60" y="736" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="{muted}">Source pages: Federal Reserve H.4.1, Treasury DTS, New York Fed reverse repo operations.</text>
 </svg>
 '''
@@ -863,14 +779,21 @@ def main() -> int:
     if not fed or not tga or not rrp:
         raise RuntimeError("One or more data sources returned no data")
 
-    write_series("fed_total_assets", fed)
-    write_series("tga", tga)
-    write_series("rrp", rrp)
-
     rows = build_daily_history(fed, tga, rrp)
     if len(rows) < 2:
         raise RuntimeError("Not enough overlapping observations to build indicator")
 
+    # Do not publish a truncated upstream response over a newer snapshot.
+    previous_path = DATA_DIR / "liquidity_latest.json"
+    if previous_path.exists():
+        previous = json.loads(previous_path.read_text(encoding="utf-8"))["latest"]
+        for key in ("fed_total_assets_date", "tga_date", "rrp_date"):
+            if rows[-1][key] < previous[key]:
+                raise RuntimeError(f"{key} regressed from {previous[key]} to {rows[-1][key]}")
+
+    write_series("fed_total_assets", fed)
+    write_series("tga", tga)
+    write_series("rrp", rrp)
     write_daily_history(rows)
     snapshot = latest_snapshot(rows)
     (DATA_DIR / "liquidity_latest.json").write_text(
@@ -889,7 +812,7 @@ def main() -> int:
         write_market_history(market_rows)
         write_market_chart(market_rows, snapshot)
     write_report(snapshot)
-    write_pages_index(snapshot)
+    write_pages_index(snapshot, rows)
     sync_desktop_outputs()
 
     latest = snapshot["latest"]

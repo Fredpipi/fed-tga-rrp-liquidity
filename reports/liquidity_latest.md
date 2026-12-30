@@ -1,17 +1,19 @@
 # Liquidity Indicator
 
-Updated at: 2026-12-30T03:13:18.949521+00:00
+Updated at: 2026-12-30T10:51:08.898020+00:00
 
-Net liquidity: 5,810,501 USD mn (5.811 USD tn)
-Change from previous observation: 0 USD mn
+Net liquidity: 5,809,777 USD mn (5.810 USD tn)
+Change from previous observation: 125 USD mn
 
 Formula: Fed total assets - TGA - ON RRP
+FRED RRPONTSYD is converted from USD billions to millions before subtraction.
+Rows follow observation dates and carry forward the last available component value.
 
 | Component | Value, USD mn | Data date |
 | --- | ---: | --- |
 | Fed total assets | 6,758,063 | 2026-12-23 |
 | TGA | 947,561 | 2026-12-28 |
-| ON RRP | 1 | 2026-12-29 |
+| ON RRP | 725 | 2026-12-29 |
 
 Sources:
 - H.4.1: https://www.federalreserve.gov/Releases/H41/default.htm
@@ -20,4 +22,3 @@ Sources:
 
 Chart:
 - reports/liquidity_chart.svg
-- reports/liquidity_chart.svg.png

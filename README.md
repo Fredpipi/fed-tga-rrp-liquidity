@@ -6,7 +6,17 @@ This project builds a daily liquidity indicator from three public data sources:
 Net liquidity = Federal Reserve total assets - Treasury General Account - ON RRP
 ```
 
-All values are stored in USD millions.
+All liquidity balances are stored in USD millions. FRED publishes [RRPONTSYD](https://fred.stlouisfed.org/series/RRPONTSYD) in **billions**. Multiply the source observation by 1,000 once at ingestion. For example, 0.725 becomes 725 million. [WALCL](https://fred.stlouisfed.org/series/WALCL) and Treasury DTS already use millions.
+
+**Historical correction, 2026-12-30.** Earlier downloads understated ON RRP by a factor of 1,000 and overstated net liquidity. Replace cached history and RRP files in full. The schema is unchanged.
+
+## Reading the dashboard
+
+The upper chart shows net liquidity in trillions. The lower chart attributes its change since the first visible observation to ΔFed assets, −ΔTGA and −ΔON RRP in billions. Select a range and tap, hover or use the arrow keys to inspect both panels. The summary always compares the latest row with 1, 5 and 20 observations earlier.
+
+Rows use the union of component observation dates after all three series start. Each missing component carries its last observation forward with its original date. Publications and revisions may arrive later. Backtests need separate publication timestamps to avoid look-ahead bias.
+
+Edit `scripts/dashboard.html` and `dashboard.js` for page changes. The updater regenerates `index.html` and embeds the same observations as the CSV. A static SVG is available without JavaScript. Run offline checks with `python3 -m unittest discover -s tests`.
 
 ## Outputs
 
@@ -14,10 +24,10 @@ All values are stored in USD millions.
 - `data/liquidity_history.csv`: historical daily series
 - `reports/liquidity_latest.md`: readable summary
 - `reports/liquidity_chart.svg`: chart source
-- `reports/liquidity_chart.svg.png`: chart image
+- `reports/liquidity_chart.svg.png`: optional chart image on macOS
 - `index.html`: GitHub Pages dashboard
 
-The script also copies daily outputs to:
+If the Desktop folder exists, the script also copies daily outputs to:
 
 ```text
 ~/Desktop/repo/YYYY-MM-DD/

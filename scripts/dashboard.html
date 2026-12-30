@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fed / TGA / ON RRP Liquidity</title>
+  <style>
+    :root {
+      --paper:#f8f7f2; --ink:#172f35; --soft:#526569; --rule:#d4dcd6;
+      --net:#006f60; --fed:#2969aa; --tga:#b46614; --rrp:#a54068;
+    }
+    * {box-sizing:border-box}
+    body {margin:0; color:var(--ink); background:var(--paper); font:15px/1.45 Arial,Helvetica,sans-serif; font-variant-numeric:tabular-nums}
+    main {max-width:1140px; width:92%; margin:0 auto; padding:28px 0 44px}
+    header, .line, .legend, footer, nav {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+    header {border-bottom:2px solid var(--ink); padding-bottom:14px}
+    h1,h2,p {margin:0}
+    h1 {font-size:clamp(22px,3.4vw,34px); line-height:1.2; letter-spacing:-.04em}
+    h2 {font-size:18px; letter-spacing:-.02em}
+    small, .note, footer {color:var(--soft); font-size:13px}
+    header small {text-align:right}
+    .summary {display:grid; grid-template-columns:2fr repeat(3,1fr); gap:14px; align-items:center; padding:22px 0}
+    .summary div+div {padding-left:22px; border-left:1px solid var(--rule)}
+    .summary strong {display:block; font-size:clamp(20px,2.4vw,29px); letter-spacing:-.035em; line-height:1.25}
+    .summary div:first-child strong {color:var(--net); font-size:clamp(32px,4vw,46px)}
+    .up {color:var(--net)} .down {color:#b33c39}
+    #interactive {background:#fffefa; border:1px solid var(--rule); padding:18px 22px 12px; border-radius:10px}
+    nav {gap:3px; background:#eef1ec; border-radius:7px; padding:3px}
+    button {font:600 13px Arial,sans-serif; color:var(--soft); background:none; border:none; padding:9px 16px; cursor:pointer; border-radius:5px}
+    button:hover {background:#dde7df}
+    button[aria-pressed=true] {background:var(--ink); color:white}
+    #plot {touch-action:pan-y; cursor:crosshair; margin-top:10px}
+    #plot:focus-visible {outline:2px solid var(--fed); outline-offset:5px}
+    svg,img:not([hidden]) {display:block; width:100%}
+    svg text {font:12px Arial,sans-serif; fill:var(--soft)}
+    #level {color:var(--net); font-weight:bold}
+    .legend {justify-content:flex-start; gap:10px 26px; font-size:14px; margin:10px 0 4px}
+    .legend span {white-space:nowrap}
+    .legend span::before {content:""; background:var(--color); display:inline-block; width:15px; height:3px; vertical-align:middle; margin-right:6px}
+    .legend b {padding-left:4px}
+    .sources {margin:26px 0 16px}
+    table {width:100%; border-collapse:collapse; margin:10px 0 14px}
+    th,td {text-align:right; padding:10px 4px; border-bottom:1px solid var(--rule)}
+    th {font-weight:normal; font-size:13px; color:var(--soft)}
+    th:first-child,td:first-child {text-align:left}
+    tfoot {font-weight:bold}
+    a {color:var(--net); text-underline-offset:3px}
+    footer {border-top:1px solid var(--rule); padding-top:16px; margin-top:20px}
+    footer div {display:flex; gap:16px; flex-wrap:wrap}
+    @media(max-width:740px) {
+      main {padding:18px 0 30px}
+      header {gap:5px} header small {text-align:left}
+      .summary {grid-template-columns:repeat(3,1fr); gap:10px 4px; padding:14px 0 18px}
+      .summary div:first-child {grid-column:1/-1}
+      .summary div+div {border:0; padding:0}
+      .summary strong {font-size:clamp(15px,4.6vw,23px)}
+      .summary small,small,.note {font-size:12px}
+      #interactive {padding:12px 10px 8px}
+      nav {width:100%} button {flex:1; padding:10px 2px}
+      .legend {display:grid; grid-template-columns:repeat(3,1fr); font-size:12px; gap:3px}
+      .legend b {display:block; padding:0}
+      table {font-size:13px} th,td {padding:9px 2px} th {font-size:12px}
+      #plot .line {font-size:13px; gap:4px}
+      svg text {font-size:11px}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Fed / TGA / ON RRP Liquidity</h1>
+    <small>Updated $updated</small>
+  </header>
+  <section class="summary" aria-label="Latest net liquidity and changes in USD">
+    <div><small>Net liquidity · $date · USD</small><strong>$net&#8239;T</strong></div>
+    <div><small>1 observation</small><strong>$prev</strong></div>
+    <div><small>5 observations</small><strong>$week</strong></div>
+    <div><small>20 observations</small><strong>$month</strong></div>
+  </section>
+  <img id="fallback" src="reports/liquidity_chart.svg" alt="Net liquidity and contributions over the last 260 observations">
+  <section id="interactive" hidden aria-label="Historical liquidity">
+    <div class="line">
+      <div><h2>Net liquidity <small>USD trillions</small></h2><small id="range"></small></div>
+      <nav aria-label="Chart range">
+        <button data-months="1">1M</button><button data-months="3">3M</button>
+        <button data-months="6">6M</button><button data-months="12" aria-pressed="true">1Y</button>
+        <button data-months="0">All</button>
+      </nav>
+    </div>
+    <div id="plot" tabindex="0" role="group" aria-label="Use the arrow keys to inspect dates in both charts">
+      <div class="line"><b id="selected"></b><span id="level"></span></div>
+      <svg id="net" aria-label="Net liquidity" role="img"></svg>
+      <div class="line"><h2>Contributions <small>USD billions</small></h2><small id="base"></small></div>
+      <div class="legend">
+        <span style="--color:var(--fed)">Fed assets <b id="fed"></b></span>
+        <span style="--color:var(--tga)">TGA <b id="tga"></b></span>
+        <span style="--color:var(--rrp)">ON RRP <b id="rrp"></b></span>
+      </div>
+      <svg id="drivers" aria-label="Cumulative signed contributions since the first displayed date" role="img"></svg>
+    </div>
+    <p class="note">Tap or hover to inspect both charts. A rise in TGA or ON RRP reduces net liquidity.</p>
+  </section>
+  <section class="sources">
+    <h2>Latest readings</h2>
+    <p class="note">Net liquidity = Fed total assets − TGA − ON RRP</p>
+    <table>
+      <thead><tr><th>Series</th><th>USD millions</th><th>Data date</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://fred.stlouisfed.org/series/WALCL">Fed total assets</a></td><td>$fed_total_assets</td><td>$fed_total_assets_date</td></tr>
+        <tr><td><a href="https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/">TGA</a></td><td>$tga</td><td>$tga_date</td></tr>
+        <tr><td><a href="https://fred.stlouisfed.org/series/RRPONTSYD">ON RRP</a></td><td>$rrp</td><td>$rrp_date</td></tr>
+      </tbody>
+      <tfoot><tr><td>Net liquidity</td><td>$net_liquidity</td><td>$date</td></tr></tfoot>
+    </table>
+    <p class="note">History uses observation dates. Weekly Fed assets and daily balances carry forward until the next observation. Publication may lag, so historical values may have been unavailable on the dates shown.</p>
+  </section>
+  <footer>
+    <span>Federal Reserve H.4.1 · Treasury DTS · New York Fed via FRED</span>
+    <div><a href="data/liquidity_history.csv" download>History CSV</a><a href="data/liquidity_latest.json">Latest JSON</a><a href="reports/liquidity_chart.svg">260-point SVG</a></div>
+  </footer>
+</main>
+<script type="application/json" id="series">$history</script>
+<script src="dashboard.js"></script>
+</body>
+</html>
